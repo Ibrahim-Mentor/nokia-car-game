@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nokia Drive: 4-Color Highway</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- Game Configuration & Font Reset (Updated Variables for Color) --- */
+        :root {
+            /* Four-Color Palette (Game Boy/Vintage LCD Green Tones) */
+            --screen-bg: #9bbc0f;     /* 1: Lightest Green (Road Shoulders/Bezel) */
+            --screen-shade-1: #8bac0f; /* 2: Mid-Light Green (The Main Road Area) */
+            --screen-shade-2: #306230; /* 3: Mid-Dark Green (Obstacles/Deeper Shading) */
+            --screen-fg: #0f380f;     /* 4: Darkest Green (Player Car/Road Lines/Active Pixels) */
+            
+            --casing-color: #3b5998; /* Classic Nokia Blue-Grey (Kept) */
+            --pixel-size: 4px; /* Define the base pixel unit for scaling */
+            --game-width-blocks: 15; /* Total grid columns */
+            --game-height-blocks: 25; /* Total grid rows */
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: var(--screen-shade-2); /* Page background */
+            font-family: 'VT323', monospace;
+            color: white;
+        }
+
+        /* --- Nokia Casing Styling --- */
+        .nokia-casing {
+            padding: 30px;
+            background-color: var(--casing-color); 
+            border: 8px solid #5a7ea8;
+            border-radius: 15px;
+            box-shadow: 
+                0 0 10px rgba(0, 0, 0, 0.5) inset,
+                0 10px 20px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+
+        .nokia-casing h1 {
+            font-size: 1.5em;
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+            color: #c7c7c7;
+            text-shadow: 1px 1px 0 #000;
+        }
+
+        .controls-info {
+            margin-top: 15px;
+            font-size: 1.2em;
+            color: #e0e0e0;
+        }
+
+        /* --- The Game Screen (Viewport) --- */
+        #game-container {
+            width: calc(var(--game-width-blocks) * var(--pixel-size) * 4);
+            height: calc(var(--game-height-blocks) * var(--pixel-size) * 4);
+            position: relative;
+            overflow: hidden;
+            /* Screen border/shoulders use the lightest shade */
+            background-color: var(--screen-bg); 
+            border: 3px solid var(--screen-fg); 
+            box-shadow: 
+                0 0 10px rgba(0, 0, 0, 0.7) inset,
+                0 0 0 5px var(--screen-bg); 
+        }
+
+        /* Enforce Pixelation & Grid Alignment */
+        #road, #player, .obstacle, .road-line {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* --- Road Styling (The main driving surface) --- */
+        #road {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            /* The main road surface is Mid-Light Green (Shade 1) */
+            background-color: var(--screen-shade-1); 
+        }
+
+        .road-line {
+            position: absolute;
+            width: calc(1 * var(--pixel-size) * 4);
+            height: calc(5 * var(--pixel-size) * 4);
+            /* Road lines are Darkest Green (FG) */
+            background-color: var(--screen-fg); 
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* --- Player Car Styling (Darkest Color) --- */
+        #player {
+            position: absolute;
+            width: calc(3 * var(--pixel-size) * 4);
+            height: calc(5 * var(--pixel-size) * 4);
+            bottom: calc(3 * var(--pixel-size) * 4);
+            /* Player Car is Darkest Green (FG) */
+            background-color: var(--screen-fg); 
+            transition: left 0.1s linear;
+        }
+
+        /* --- Obstacle Styling (Mid-Dark Color) --- */
+        .obstacle {
+            position: absolute;
+            width: calc(3 * var(--pixel-size) * 4);
+            height: calc(5 * var(--pixel-size) * 4);
+            /* Obstacles are Mid-Dark Green (Shade 2) */
+            background-color: var(--screen-shade-2); 
+        }
+
+        /* --- Overlay & UI Styling --- */
+        #game-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: white;
+            font-size: 2.5em;
+            text-align: center;
+            line-height: 1.2;
+            z-index: 10;
+        }
+
+        #game-overlay p {
+            margin: 0.5em 0;
+            padding: 0 10px;
+            color: var(--screen-bg); 
+            background-color: var(--screen-fg); 
+            border: 2px solid var(--screen-bg);
+        }
+
+        #game-overlay .small {
+            font-size: 0.6em;
+            margin-top: 1em;
+        }
+
+        #score-display {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            font-size: 1.5em;
+            color: var(--screen-fg); 
+            background-color: var(--screen-bg); 
+            padding: 2px 5px;
+            border: 1px solid var(--screen-fg);
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="nokia-casing">
+        <h1>NOKIA DRIVE: 4-COLOR HIGHWAY</h1>
+        <div id="game-container" class="monochrome-display">
+            <div id="road">
+            </div>
+            <div id="player"></div>
+
+            <div id="game-overlay">
+            </div>
+            
+            <div id="score-display">
+                SCORE: <span id="current-score">00000</span>
+            </div>
+        </div>
+        <div class="controls-info">
+            &larr; &rightarrow; Move | SPACE Start/Pause
+        </div>
+    </div>
+    
+    <script>
+        // --- Game Configuration & Constants ---
+        const GAME_STATE = {
+            START_SCREEN: 'START_SCREEN',
+            PLAYING: 'PLAYING',
+            PAUSED: 'PAUSED',
+            GAME_OVER: 'GAME_OVER'
+        };
+
+        const GAME_SETTINGS = {
+            LANE_COUNT: 3, // Number of driving lanes (center, left, right)
+            BLOCK_SIZE: 16, // Base 'pixel' size in actual pixels (4 * 4px from CSS)
+            PLAYER_WIDTH_BLOCKS: 3,
+            PLAYER_HEIGHT_BLOCKS: 5,
+            PLAYER_BOTTOM_OFFSET_BLOCKS: 3, // How far from the bottom the player is fixed
+            ROAD_LINE_HEIGHT_BLOCKS: 5,
+            INITIAL_SPEED: 0.05, // Blocks per frame
+            MAX_SPEED: 0.30,
+            SPEED_INCREASE_RATE: 0.00005, // Speed increase per frame
+            INITIAL_SPAWN_INTERVAL: 1500, // ms
+            MIN_SPAWN_INTERVAL: 400,
+            SPAWN_RATE_DECREASE: 1 // ms decrease per frame
+        };
+
+        // --- DOM Elements ---
+        const gameContainer = document.getElementById('game-container');
+        const playerElement = document.getElementById('player');
+        const roadElement = document.getElementById('road');
+        const overlayElement = document.getElementById('game-overlay');
+        const scoreDisplayElement = document.getElementById('current-score');
+
+        // Get dimensions calculated by CSS
+        const GAME_WIDTH = gameContainer.offsetWidth;
+        const GAME_HEIGHT = gameContainer.offsetHeight;
+
+        // Calculate lane horizontal positions (in pixels)
+        const LANE_POSITIONS = [];
+        const LANE_WIDTH = GAME_WIDTH / GAME_SETTINGS.LANE_COUNT;
+        for (let i = 0; i < GAME_SETTINGS.LANE_COUNT; i++) {
+            // Calculate the center position of the car for each lane
+            const laneCenter = LANE_WIDTH * i + (LANE_WIDTH / 2);
+            // Position car based on its left edge
+            LANE_POSITIONS.push(laneCenter - (GAME_SETTINGS.PLAYER_WIDTH_BLOCKS * GAME_SETTINGS.BLOCK_SIZE / 2));
+        }
+
+        // --- Game State Variables ---
+        let currentState = GAME_STATE.START_SCREEN;
+        let gameLoopInterval;
+        let lastTime = 0;
+        let speed = GAME_SETTINGS.INITIAL_SPEED;
+        let score = 0;
+        let spawnInterval = GAME_SETTINGS.INITIAL_SPAWN_INTERVAL;
+        let lastObstacleTime = 0;
+
+        // Player's current lane index (0, 1, or 2)
+        let playerLane = Math.floor(GAME_SETTINGS.LANE_COUNT / 2);
+
+        // Arrays to hold active game objects
+        let obstacles = [];
+        let roadLines = [];
+
+        // --- Game Object Classes (Simplified) ---
+
+        class GameObject {
+            constructor(x, y, width, height, className) {
+                this.x = x; // Left edge position (pixels)
+                this.y = y; // Top edge position (pixels)
+                this.width = width * GAME_SETTINGS.BLOCK_SIZE;
+                this.height = height * GAME_SETTINGS.BLOCK_SIZE;
+                this.element = document.createElement('div');
+                this.element.className = className;
+                this.element.style.width = `${this.width}px`;
+                this.element.style.height = `${this.height}px`;
+                this.updateDOM();
+            }
+
+            updateDOM() {
+                this.element.style.left = `${this.x}px`;
+                this.element.style.top = `${this.y}px`;
+            }
+        }
+
+        class Obstacle extends GameObject {
+            constructor(laneIndex) {
+                const x = LANE_POSITIONS[laneIndex];
+                const y = -GAME_SETTINGS.PLAYER_HEIGHT_BLOCKS * GAME_SETTINGS.BLOCK_SIZE; // Start off-screen top
+                super(x, y, GAME_SETTINGS.PLAYER_WIDTH_BLOCKS, GAME_SETTINGS.PLAYER_HEIGHT_BLOCKS, 'obstacle');
+                this.lane = laneIndex;
+                roadElement.appendChild(this.element);
+            }
+
+            move(delta) {
+                this.y += speed * delta;
+                this.updateDOM();
+            }
+        }
+
+        class RoadLine extends GameObject {
+            constructor(y) {
+                // Road lines are fixed at the center lane, 1 block wide
+                const x = GAME_WIDTH / 2 - (1 * GAME_SETTINGS.BLOCK_SIZE / 2);
+                super(x, y, 1, GAME_SETTINGS.ROAD_LINE_HEIGHT_BLOCKS, 'road-line');
+                roadElement.appendChild(this.element);
+            }
+
+            move(delta) {
+                this.y += speed * delta;
+                this.updateDOM();
+            }
+        }
+
+        // --- Core Game Functions ---
+
+        function setupPlayer() {
+            // Initial player position
+            playerElement.style.width = `${GAME_SETTINGS.PLAYER_WIDTH_BLOCKS * GAME_SETTINGS.BLOCK_SIZE}px`;
+            playerElement.style.height = `${GAME_SETTINGS.PLAYER_HEIGHT_BLOCKS * GAME_SETTINGS.BLOCK_SIZE}px`;
+            playerElement.style.bottom = `${GAME_SETTINGS.PLAYER_BOTTOM_OFFSET_BLOCKS * GAME_SETTINGS.BLOCK_SIZE}px`;
+            
+            // Set initial lane position
+            playerElement.style.left = `${LANE_POSITIONS[playerLane]}px`;
+        }
+
+        function handleInput(event) {
+            if (currentState === GAME_STATE.PLAYING) {
+                // Left Arrow
+                if (event.key === 'ArrowLeft' && playerLane > 0) {
+                    playerLane--;
+                }
+                // Right Arrow
+                if (event.key === 'ArrowRight' && playerLane < GAME_SETTINGS.LANE_COUNT - 1) {
+                    playerLane++;
+                }
+                playerElement.style.left = `${LANE_POSITIONS[playerLane]}px`;
+            }
+
+            // Spacebar for Start/Pause/Restart
+            if (event.key === ' ') {
+                event.preventDefault(); // Prevent scrolling
+                if (currentState === GAME_STATE.START_SCREEN || currentState === GAME_STATE.GAME_OVER) {
+                    startGame();
+                } else if (currentState === GAME_STATE.PLAYING) {
+                    pauseGame();
+                } else if (currentState === GAME_STATE.PAUSED) {
+                    unpauseGame();
+                }
+            }
+        }
+
+        function checkCollision() {
+            const playerRect = playerElement.getBoundingClientRect();
+            
+            for (const obstacle of obstacles) {
+                const obstacleRect = obstacle.element.getBoundingClientRect();
+                
+                // Simple AABB (Axis-Aligned Bounding Box) collision
+                if (
+                    playerRect.left < obstacleRect.right &&
+                    playerRect.right > obstacleRect.left &&
+                    playerRect.top < obstacleRect.bottom &&
+                    playerRect.bottom > obstacleRect.top
+                ) {
+                    endGame();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updateScore() {
+            score += speed * 10; // Score based on speed/time
+            scoreDisplayElement.textContent = Math.floor(score).toString().padStart(5, '0');
+        }
+
+        function spawnObstacle(currentTime) {
+            if (currentTime - lastObstacleTime >= spawnInterval) {
+                // Get a random lane 
+                const laneToSpawn = Math.floor(Math.random() * GAME_SETTINGS.LANE_COUNT);
+                obstacles.push(new Obstacle(laneToSpawn));
+                lastObstacleTime = currentTime;
+                
+                // Dynamically adjust spawn rate
+                spawnInterval = Math.max(GAME_SETTINGS.MIN_SPAWN_INTERVAL, spawnInterval - GAME_SETTINGS.SPAWN_RATE_DECREASE);
+            }
+        }
+
+        function spawnRoadLine(currentTime) {
+            // Check if the bottom-most road line is visible enough
+            if (roadLines.length === 0 || roadLines[roadLines.length - 1].y > GAME_HEIGHT * 0.2) {
+                const newY = roadLines.length === 0 ? 0 : roadLines[roadLines.length - 1].y - (GAME_SETTINGS.ROAD_LINE_HEIGHT_BLOCKS * GAME_SETTINGS.BLOCK_SIZE) * 2.5;
+                roadLines.push(new RoadLine(newY));
+            }
+        }
+
+        // --- Game Loop ---
+        function gameLoop(currentTime) {
+            if (currentState !== GAME_STATE.PLAYING) {
+                lastTime = currentTime;
+                return;
+            }
+
+            // Calculate delta time for frame rate independence
+            const delta = currentTime - lastTime;
+            lastTime = currentTime;
+
+            // 1. Difficulty Scaling (Speed and Spawn Rate)
+            speed = Math.min(GAME_SETTINGS.MAX_SPEED, speed + GAME_SETTINGS.SPEED_INCREASE_RATE * delta);
+
+            // 2. Spawn New Objects
+            spawnObstacle(currentTime);
+            spawnRoadLine(currentTime);
+
+            // 3. Update & Draw Game Objects
+            
+            // Player movement update (lane change) is done in handleInput, just update DOM position
+            playerElement.style.left = `${LANE_POSITIONS[playerLane]}px`;
+
+            // Move Obstacles
+            obstacles.forEach(o => o.move(delta));
+            
+            // Move Road Lines
+            roadLines.forEach(l => l.move(delta));
+
+            // 4. Cleanup (Remove off-screen objects)
+            obstacles = obstacles.filter(o => {
+                if (o.y > GAME_HEIGHT) {
+                    roadElement.removeChild(o.element);
+                    return false;
+                }
+                return true;
+            });
+            
+            roadLines = roadLines.filter(l => {
+                if (l.y > GAME_HEIGHT) {
+                    roadElement.removeChild(l.element);
+                    return false;
+                }
+                return true;
+            });
+
+            // 5. Collision Detection
+            if (checkCollision()) {
+                return; // Game Over handled in checkCollision
+            }
+
+            // 6. Update Score
+            updateScore();
+
+            // Loop
+            gameLoopInterval = requestAnimationFrame(gameLoop);
+        }
+
+        // --- State Management Functions ---
+
+        function showOverlay(messageHTML, isGameOver = false) {
+            overlayElement.innerHTML = messageHTML;
+            overlayElement.style.display = 'flex';
+            if (isGameOver) {
+                overlayElement.classList.add('game-over');
+            } else {
+                overlayElement.classList.remove('game-over');
+            }
+        }
+
+        function hideOverlay() {
+            overlayElement.style.display = 'none';
+        }
+
+        function resetGame() {
+            // Clear all existing elements
+            roadElement.innerHTML = '';
+            obstacles = [];
+            roadLines = [];
+            
+            // Reset variables
+            score = 0;
+            speed = GAME_SETTINGS.INITIAL_SPEED;
+            spawnInterval = GAME_SETTINGS.INITIAL_SPAWN_INTERVAL;
+            playerLane = Math.floor(GAME_SETTINGS.LANE_COUNT / 2);
+            scoreDisplayElement.textContent = '00000';
+            
+            setupPlayer();
+        }
+
+        function startGame() {
+            if (gameLoopInterval) {
+                cancelAnimationFrame(gameLoopInterval);
+            }
+            resetGame();
+            currentState = GAME_STATE.PLAYING;
+            hideOverlay();
+            lastTime = performance.now();
+            lastObstacleTime = lastTime;
+            gameLoopInterval = requestAnimationFrame(gameLoop);
+        }
+
+        function pauseGame() {
+            if (currentState !== GAME_STATE.PLAYING) return;
+            currentState = GAME_STATE.PAUSED;
+            cancelAnimationFrame(gameLoopInterval);
+            showOverlay('<p>PAUSED</p><p class="small">Press SPACE to Continue</p>');
+        }
+
+        function unpauseGame() {
+            if (currentState !== GAME_STATE.PAUSED) return;
+            currentState = GAME_STATE.PLAYING;
+            hideOverlay();
+            lastTime = performance.now(); // Reset lastTime to prevent huge delta spike
+            gameLoopInterval = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            currentState = GAME_STATE.GAME_OVER;
+            cancelAnimationFrame(gameLoopInterval);
+            
+            const finalScore = Math.floor(score);
+            const message = `<p>G A M E &nbsp; O V E R</p>
+                            <p class="small">Final Score: ${finalScore.toString().padStart(5, '0')}</p>
+                            <p class="small">Press SPACE to Try Again</p>`;
+            showOverlay(message, true);
+        }
+
+        // --- Initialization ---
+
+        document.addEventListener('keydown', handleInput);
+
+        // Initial Screen Setup
+        resetGame();
+        currentState = GAME_STATE.START_SCREEN;
+        showOverlay('<p>NOKIA DRIVE</p><p class="small">Press SPACE to Start</p>');
+    </script>
+</body>
+</html>
